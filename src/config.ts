@@ -37,9 +37,9 @@ export function expandEnv(value: string): string {
  * Parse the app's tap config from a JSON literal (default: `EXPO_PUBLIC_RNTAP_CONFIG`).
  * `action` can't survive JSON, so it's never returned here — pass it in code.
  */
-export function tapConfig(
-  raw: string | undefined = process.env.EXPO_PUBLIC_RNTAP_CONFIG,
-): Partial<TapSetupConfig> {
-  if (!raw) return {};
-  return JSON.parse(expandEnv(raw)) as Partial<TapSetupConfig>;
+export function tapConfig(raw?: string): Partial<TapSetupConfig> {
+  // Direct member access (not just a default param) so Metro inlines it reliably.
+  const value = raw ?? process.env.EXPO_PUBLIC_RNTAP_CONFIG;
+  if (!value) return {};
+  return JSON.parse(expandEnv(value)) as Partial<TapSetupConfig>;
 }

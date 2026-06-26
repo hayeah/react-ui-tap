@@ -190,7 +190,8 @@ export class RelayServer {
   }
 
   private isConnected(session: Session): boolean {
-    if (session.waiting) return true;
+    // Trust last-poll recency, not a parked `waiting` resolver — a dead app's
+    // long-poll lingers on the relay, so `waiting` would mark it connected forever.
     if (session.lastSeenAt == null) return false;
     return Date.now() - session.lastSeenAt < SESSION_STALE_MS;
   }
