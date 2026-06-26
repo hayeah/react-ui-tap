@@ -1,0 +1,16 @@
+{
+  "name": "@hayeah/rntap",
+  "version": "0.1.0",
+  "description": "Relay server + rntap CLI for react-native-tap",
+  "type": "module",
+  "bin": {
+    "rntap": "./cli.ts"
+  },
+  "scripts": {
+    "server": "bun run index.ts",
+    "test": "bun test"
+  },
+  "engines": {
+    "bun": ">=1.0.0"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "react-native-tap",
+  "version": "0.1.0",
+  "description": "Make a React Native + MobX app agent-drivable: read state, set props, and call actions over an HTTP relay.",
+  "license": "MIT",
+  "author": "hayeah",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hayeah/react-native-tap.git"
+  },
+  "keywords": [
+    "react-native",
+    "mobx",
+    "agent",
+    "automation",
+    "testing",
+    "ai"
+  ],
+  "type": "module",
+  "main": "src/index.ts",
+  "module": "src/index.ts",
+  "types": "src/index.ts",
+  "files": [
+    "src",
+    "server",
+    "README.md",
+    "SKILL.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "cd server && bun test"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-native": ">=0.72"
+  },
+  "peerDependenciesMeta": {
+    "react-native": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.0",
+    "typescript": "^5.4.0"
+  }
+}
