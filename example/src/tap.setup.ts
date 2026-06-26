@@ -1,24 +1,34 @@
-// Wire the tap registry once, at app startup. Import this for its side effects
-// from your entry file (index.js / App.tsx) behind a __DEV__ guard.
+// Wire the tap once, at app startup. Import this for its side effects from your
+// entry file (index.js / App.tsx) behind a __DEV__ guard.
 //
 //   if (__DEV__) require("./tap.setup");
+//
+// `setup` folds configure + register + connect into one self-superseding call, so
+// it's safe across Fast Refresh and StrictMode double-mounts. `relayURL` + `session`
+// come from EXPO_PUBLIC_RNTAP_CONFIG — name the session at launch so the agent knows
+// which app it's driving:
+//
+//   export RNTAP_CONFIG='{"relayURL":"http://localhost:9876","session":"myapp-ios"}'
+//   EXPO_PUBLIC_RNTAP_CONFIG="$RNTAP_CONFIG" expo start --ios
 
 import { runInAction } from "mobx";
-import { tap, startTap } from "react-native-tap";
+import { tap } from "react-native-tap";
 import { rootStore } from "./RootStore";
 import { navigationRef } from "./navigation";
 
 if (__DEV__) {
-  // MobX strict mode: route writes through an action.
-  tap.configure({ action: runInAction });
-
-  tap.register({
-    store: rootStore,
-    navigate: (params: { screen: string; params?: object }) =>
-      navigationRef.navigate(params.screen as never, params.params as never),
-    route: () => navigationRef.getCurrentRoute()?.name,
-  });
-
-  // Android emulator reaches the host relay at 10.0.2.2; iOS sim uses localhost.
-  startTap({ url: process.env.EXPO_PUBLIC_TAP_URL ?? "http://localhost:9876" });
+  tap.setup(
+    {
+      store: rootStore,
+      navigate: (params: { screen: string; params?: object }) =>
+        navigationRef.navigate(params.screen as never, params.params as never),
+      route: () => navigationRef.getCurrentRoute()?.name,
+    },
+    {
+      // relayURL + session inherited from EXPO_PUBLIC_RNTAP_CONFIG; override here if needed.
+      // Android emulator reaches the host relay at 10.0.2.2; iOS sim uses localhost.
+      action: runInAction, // MobX strict-mode safe writes
+      meta: { project: "example" },
+    },
+  );
 }

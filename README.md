@@ -7,7 +7,7 @@ description: Make a React Native + MobX app agent-drivable — read state, set p
 
 Make any React Native app agent-drivable. An AI agent reads state, sets properties, and calls actions — all over HTTP with `curl` or the `rntap` CLI.
 
-Register your MobX stores on the `tap` singleton and start a long-poll loop. There's no server inside the app: it makes outbound fetches to a relay on your dev machine, which sidesteps device sandboxing and works on simulators, emulators, and physical devices.
+Register your MobX stores with one `tap.setup()` call. There's no server inside the app: it makes outbound fetches to a relay on your dev machine, which sidesteps device sandboxing and works on simulators, emulators, and physical devices.
 
 This is the React Native sibling of [SwiftUITap](https://github.com/hayeah/SwiftUITap) — same relay design, same `get` / `set` / `call` protocol. JavaScript is dynamic, so no macro or codegen is needed: paths resolve against your stores by reflection.
 
@@ -32,7 +32,7 @@ The agent already knows your code. Instead of guessing at on-screen coordinates,
                               └────────────┘                   └───────────┘
 ```
 
-A single `POST /poll` does double duty: its body carries the response to the *previous* request, and its return value is the *next* request to run. The agent's `POST /request` blocks until the app answers. The relay pairs them by an internal `_reqID`. A device header lets one relay fan out to several apps at once.
+A single `POST /poll` does double duty: its body carries the response to the *previous* request, and its return value is the *next* request to run. The agent's `POST /request` blocks until the app answers. The relay pairs them by an internal `_reqID`. Each app registers a named **session**, so one relay can host several apps at once — and an ambiguous command errors with the candidate list instead of guessing (see [Multiple apps](#multiple-apps--sessions)).
 
 ## Quick Start
 
@@ -76,43 +76,60 @@ export class RootStore {
 export const rootStore = new RootStore();
 ```
 
-Wire the registry once, behind `__DEV__`:
+Wire it once, behind `__DEV__`:
 
 ```ts
 // tap.setup.ts — import for side effects from your entry file
 import { runInAction } from "mobx";
-import { tap, startTap } from "react-native-tap";
+import { tap } from "react-native-tap";
 import { rootStore } from "./RootStore";
 
 if (__DEV__) {
-  tap.configure({ action: runInAction });   // MobX strict-mode safe writes
-  tap.register({ store: rootStore });
-  startTap({ url: "http://localhost:9876" }); // Android emulator: http://10.0.2.2:9876
+  // relayURL + session come from EXPO_PUBLIC_RNTAP_CONFIG (see Config); pass action in code.
+  tap.setup({ store: rootStore }, { action: runInAction });
 }
 ```
 
-Start the relay and drive the app:
+One env var holds the config (see [Config](#config)). Export it once and hand it to both the app and the CLI, then start the relay and drive it:
 
 ```bash
-rntap server --port 9876     # terminal 1
+export RNTAP_CONFIG='{"relayURL":"http://localhost:9876","session":"myapp-ios"}'
 
-rntap doc                    # terminal 2 — reads store.__DOC__
+EXPO_PUBLIC_RNTAP_CONFIG="$RNTAP_CONFIG" expo start --ios   # the app
+
+rntap server --port 9876     # terminal 1
+rntap list                   # terminal 2 — see connected sessions
+rntap -s myapp-ios doc       # reads store.__DOC__  (-s optional if only one app)
 rntap get  store.count
 rntap call store.increment
 rntap set  store.query alice
 ```
 
-## The tap Registry
+## Setup
+
+`tap.setup(entries, cfg)` folds register + configure + connect into one call and returns a teardown:
 
 ```ts
-import { tap } from "react-native-tap";
-
-tap.register({ store, navigate, route });  // add/replace named entries
-tap.unregister("store");                    // remove
-tap.configure({ action: runInAction });     // wrap writes (MobX strict mode)
+const teardown = tap.setup(
+  { store, navigate, route },
+  {
+    relayURL: "http://localhost:9876",  // Android emulator: http://10.0.2.2:9876
+    session:  "myapp-ios",              // stable key; falls back if omitted
+    meta:     { project: "myapp", commit },  // free-form; shows in `rntap list`
+    action:   runInAction,              // wrap writes (MobX strict mode)
+  },
+);
 ```
 
-`register` merges, so you can add entries from anywhere. The most important entry is your MobX store; reads, writes, and action calls all resolve against it by dot-path.
+It's **self-superseding**: a second `setup()` tears the previous one down first, so it's safe across Fast Refresh and StrictMode double-mounts. Call it at module scope (behind `__DEV__`) and ignore the return, or bind it to a component lifecycle — the teardown is exactly a `useEffect` cleanup:
+
+```ts
+useEffect(() => tap.setup({ store }, cfg), []);
+```
+
+`relayURL`, `session`, `meta`, and `retryMs` default from `EXPO_PUBLIC_RNTAP_CONFIG` (see [Config](#config)); anything you pass in `cfg` overrides. `action` is always passed in code — it can't live in JSON.
+
+For dynamic, per-feature registration there are lower-level primitives: `tap.register({ ... })` (merges) and `tap.unregister("name")`. The most important entry is your MobX store; reads, writes, and action calls all resolve against it by dot-path.
 
 ### Screen-local handles with `useTap`
 
@@ -163,22 +180,25 @@ Errors come back as `{ "error": "..." }` — `not a function: foo`, `no such pat
 ## CLI: `rntap`
 
 ```bash
-rntap [--device <id>] server [--port 9876] [--debug]
-rntap [--device <id>] get  <path>
-rntap [--device <id>] set  <path> <value>
-rntap [--device <id>] call <method> [json-params]
-rntap [--device <id>] doc            # get store.__DOC__
-rntap [--device <id>] health
+rntap server [--port 9876] [--debug]
+rntap list                              # connected sessions + metadata
+rntap [-s <session>] get  <path>
+rntap [-s <session>] set  <path> <value>
+rntap [-s <session>] call <method> [json-params]
+rntap [-s <session>] doc                # get store.__DOC__
+rntap health
 ```
 
 ```bash
-rntap get  store.user.name
-rntap set  store.query alice          # bare word → string; valid JSON parsed
+rntap list
+rntap -s myapp-ios doc                  # exact or unique substring (-s ios works)
+rntap get  store.user.name              # -s optional when one app is connected
+rntap set  store.query alice            # bare word → string; valid JSON parsed
 rntap call store.login '{"name":"alice"}'
-rntap call counter.setCount 5         # array/scalar JSON → positional
+rntap call counter.setCount 5           # array/scalar JSON → positional
 ```
 
-Env: `RNTAP_URL` (default `http://localhost:9876`), `RNTAP_DEVICE`.
+Env: `RNTAP_CONFIG` (see [Config](#config)) supplies `relayURL` and the default `session`.
 
 ## Shimming Other State Patterns
 
@@ -220,6 +240,39 @@ rntap call bears.setState '{"count":5}'
 
 Hand `useTap` a factory closing over the current value and setter (see `useTap` above). The agent reads `counter.draft` and drives `counter.setDraft`.
 
+## Config
+
+One env var per side, both holding the same JSON shape (`{ relayURL, session, meta, retryMs }`) — so you export it once and feed both:
+
+```bash
+export RNTAP_CONFIG='{"relayURL":"http://localhost:9876","session":"myapp-ios"}'
+EXPO_PUBLIC_RNTAP_CONFIG="$RNTAP_CONFIG" expo start --ios
+```
+
+- **`RNTAP_CONFIG`** — read by the `rntap` CLI. A JSON literal, or a path to a `.json`/`.toml` file.
+- **`EXPO_PUBLIC_RNTAP_CONFIG`** — read by the app. JSON literal only (no `fs` in RN). The `EXPO_PUBLIC_` prefix is what makes Expo inline the value into the bundle.
+
+String values interpolate `${VAR}` / `${VAR:-default}` (`$$` → literal `$`), so `{"relayURL":"http://${TAP_HOST:-localhost}:9876"}` resolves at load. `tap.setup`'s `cfg` overrides any config field; `action` is passed in code. This follows the [hayeah-ts/config](https://github.com/hayeah/dotfiles/tree/master/libs) single-env-var convention.
+
+## Multiple apps / sessions
+
+Each `tap.setup()` registers a named **session**, so one relay hosts several apps/devices (an iOS sim *and* an Android emulator, or two projects) without cross-talk. `rntap list` is the source of truth:
+
+```
+$ rntap list
+SESSION        CONN  PENDING  META                          LAST
+projA-ios      ●     0        project=projectA commit=abc1  1s
+projB-android  ●     0        project=projectB commit=def4  0s
+```
+
+Routing is **loud**, never a guess:
+
+- one app connected → no `-s` needed
+- two+ connected, no `-s` → error with the candidate list (`multiple apps connected: …`)
+- `-s <session>` → exact or unique-substring match; ambiguous/unknown → error
+
+Name the session at launch (via `RNTAP_CONFIG`'s `session`) so the agent already knows what to target — it declares identity rather than discovering it. Put anything useful in `meta` (commit, branch, project, agent id) and it shows in `list`. For hard isolation across projects, run one relay per project on its own port (`relayURL`); sessions then only multiplex the co-located devices of one project.
+
 ## Networking Notes
 
 - **iOS simulator** — shares the host network: `http://localhost:9876`.
@@ -229,13 +282,13 @@ Hand `useTap` a factory closing over the current value and setter (see `useTap` 
 
 ## Production
 
-Guard registration and polling with `__DEV__` so release builds carry no agent surface:
+Guard `setup` with `__DEV__` so release builds carry no agent surface:
 
 ```ts
-if (__DEV__) { tap.register({ store }); startTap(); }
+if (__DEV__) tap.setup({ store }, { action: runInAction });
 ```
 
-The `tap` import itself is inert until you `register` and `startTap`.
+The `tap` import itself is inert until you call `setup`. Metro dead-strips the `if (__DEV__)` block from release bundles.
 
 ## Complementary Tools
 
@@ -249,25 +302,29 @@ The tap channel drives state, not pixels. For the visual layer, pair it with the
 ```bash
 rntap server --port 9876 --debug
 curl localhost:9876/health
-# → {"status":"ok","appConnected":true,"pending":0,"devices":[...]}
+# → {"status":"ok","appConnected":true,"pending":0,"sessions":[...]}
+curl localhost:9876/sessions   # what rntap list renders
 ```
 
-The relay is transport-agnostic and device-routed (`x-tap-device` header). One relay can serve an iOS sim and an Android emulator at once; target with `rntap --device <id> ...`. `RelayServer.ts` is pure and unit-tested (`cd server && bun test`).
+The relay is transport-agnostic and session-routed (`x-tap-session` header). One relay can serve an iOS sim and an Android emulator at once; it refuses ambiguous targeting rather than guessing (see [Multiple apps](#multiple-apps--sessions)). `RelayServer.ts` is pure and unit-tested (`bun test`).
 
 ## Repo Layout
 
 ```
 react-native-tap/
 ├── src/                     # the RN library (Metro consumes TS source)
-│   ├── index.ts             #   tap singleton, startTap, useTap, adapters
+│   ├── index.ts             #   tap singleton, useTap, tapConfig, adapters
+│   ├── Tap.ts               #   tap.setup(entries, cfg) → teardown (self-superseding)
 │   ├── TapRegistry.ts       #   get/set/call dispatch over a dot-path
-│   ├── Poller.ts            #   long-poll loop
+│   ├── Poller.ts            #   long-poll loop (session/meta, abortable)
 │   ├── useTap.ts            #   screen-local handle hook
+│   ├── config.ts            #   EXPO_PUBLIC_RNTAP_CONFIG (RN-safe, JSON literal)
 │   └── adapters.ts          #   redux / zustand shims
 ├── server/                  # relay + rntap CLI (Bun)
-│   ├── RelayServer.ts       #   request/poll pairing, device routing (pure)
-│   ├── index.ts             #   Bun HTTP entry (/poll, /request, /health)
+│   ├── RelayServer.ts       #   request/poll pairing, session routing (pure)
+│   ├── index.ts             #   Bun HTTP entry (/poll, /request, /sessions, /health)
 │   ├── cli.ts               #   rntap
+│   ├── config.ts            #   RNTAP_CONFIG (file path or JSON literal)
 │   └── RelayServer.test.ts
 └── example/                 # illustrative store + screen + setup
 ```

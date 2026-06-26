@@ -1,17 +1,16 @@
-// RelayServer — pairs agent `/request` calls with app `/poll` long-polls.
+// RelayServer — pairs agent `/request` calls with app `/poll` long-polls, keyed by
+// named session so one relay can host several apps/devices without cross-talk.
 //
-// Same design as SwiftUITap's relay: the app is an HTTP *client* that long-polls;
-// the agent POSTs a command that blocks until the app answers. Requests carry an
-// internal `_reqID` so responses can be matched back. A device header lets one
-// relay fan out to several apps (iOS sim + Android emulator + a phone).
+// Routing is deliberately *loud*: with two apps connected and no target specified,
+// a command errors with the candidate list instead of silently hitting the first
+// one. That silent first-pick was the footgun that sent commands to the wrong app.
 //
 // This class is transport-agnostic and side-effect free, so it can be unit tested
 // without opening a socket. See index.ts for the Bun HTTP wiring.
 
-export const TAP_DEVICE_HEADER = "x-tap-device";
+export const TAP_SESSION_HEADER = "x-tap-session";
 
-const DEFAULT_DEVICE_KEY = "__default__";
-const DEVICE_STALE_MS = 30_000;
+const SESSION_STALE_MS = 30_000;
 
 interface PendingRequest {
   _reqID: string;
@@ -20,27 +19,39 @@ interface PendingRequest {
   delivered: boolean;
 }
 
-interface DeviceState {
+interface Session {
   key: string;
+  meta: Record<string, unknown>;
   queue: PendingRequest[];
   waiting: ((request: Record<string, unknown>) => void) | null;
   lastSeenAt: number | null;
 }
 
+/** Resolution of a target: a routable session key, or an error to return verbatim. */
+export type Target = { key: string } | { error: string; status: number };
+
 export class RelayServer {
-  private readonly devices = new Map<string, DeviceState>();
+  private readonly sessions = new Map<string, Session>();
   private requestCounter = 0;
 
+  /** App advertised its identity on the first poll. Store meta, mark it seen. */
+  registerSession(key: string | null | undefined, meta: unknown): void {
+    const session = this.getOrCreate(key, true);
+    if (meta && typeof meta === "object") {
+      session.meta = { ...session.meta, ...(meta as Record<string, unknown>) };
+    }
+  }
+
   /** App handed back a response (the body of its next `/poll`). Resolve the waiter. */
-  submitResponse(device: string | null | undefined, body: Record<string, unknown> | null): void {
+  submitResponse(key: string | null | undefined, body: Record<string, unknown> | null): void {
     const reqID = body?._reqID;
     if (!reqID || typeof reqID !== "string") return;
 
-    const preferred = this.devices.get(this.normalizeKey(device));
+    const preferred = this.sessions.get(this.normalizeKey(key));
     const owner =
       preferred && preferred.queue.some((p) => p._reqID === reqID)
         ? preferred
-        : [...this.devices.values()].find((d) => d.queue.some((p) => p._reqID === reqID));
+        : [...this.sessions.values()].find((s) => s.queue.some((p) => p._reqID === reqID));
     if (!owner) return;
 
     const idx = owner.queue.findIndex((p) => p._reqID === reqID);
@@ -49,51 +60,91 @@ export class RelayServer {
   }
 
   /** App is ready for work. Resolve immediately if queued, else hold the long-poll. */
-  waitForNextRequest(device: string | null | undefined): Promise<Record<string, unknown>> {
-    const state = this.getOrCreate(device, true);
-    const next = state.queue.find((p) => !p.delivered);
+  waitForNextRequest(key: string | null | undefined): Promise<Record<string, unknown>> {
+    const session = this.getOrCreate(key, true);
+    const next = session.queue.find((p) => !p.delivered);
     if (next) {
       next.delivered = true;
       return Promise.resolve(next.request);
     }
     return new Promise((resolve) => {
-      state.waiting = (request) => {
-        state.waiting = null;
+      session.waiting = (request) => {
+        session.waiting = null;
         resolve(request);
       };
     });
   }
 
-  /** Agent submitted a command. Returns a promise for the app's response, or null if no app. */
+  /** Agent submitted a command. Returns a promise for the response, or an error Target. */
   dispatchRequest(
     request: Record<string, unknown>,
-    targetDevice: string | null | undefined,
-  ): Promise<Record<string, unknown>> | null {
-    const key = this.resolveTargetKey(targetDevice);
-    if (!key) return null;
+    target: string | null | undefined,
+  ): { promise: Promise<Record<string, unknown>> } | { error: string; status: number } {
+    const resolved = this.resolveTarget(target);
+    if ("error" in resolved) return resolved;
 
     request._reqID = `req_${++this.requestCounter}`;
-    return this.deliver(key, request);
+    return { promise: this.deliver(resolved.key, request) };
+  }
+
+  /** Listing for `rntap list` / `GET /sessions`. */
+  list() {
+    return [...this.sessions.values()].map((s) => ({
+      session: s.key,
+      meta: s.meta,
+      connected: this.isConnected(s),
+      pending: s.queue.length,
+      waiting: s.waiting !== null,
+      lastSeenAt: s.lastSeenAt,
+    }));
   }
 
   health() {
-    const devices = [...this.devices.values()].map((d) => ({
-      device: d.key === DEFAULT_DEVICE_KEY ? null : d.key,
-      connected: this.isConnected(d),
-      pending: d.queue.length,
-      waiting: d.waiting !== null,
-      lastSeenAt: d.lastSeenAt,
-    }));
+    const sessions = this.list();
     return {
       status: "ok",
-      appConnected: devices.some((d) => d.connected),
-      pending: devices.reduce((sum, d) => sum + d.pending, 0),
-      devices,
+      appConnected: sessions.some((s) => s.connected),
+      pending: sessions.reduce((sum, s) => sum + s.pending, 0),
+      sessions,
     };
   }
 
+  // --- routing ---
+
+  /**
+   * Resolve a target to a session key, loudly:
+   *   no target → 0 connected: 503 · 1 connected: it · 2+ connected: 409 + list
+   *   explicit  → exact / unique-substring match · ambiguous: 409 · none: 404
+   */
+  private resolveTarget(target: string | null | undefined): Target {
+    const trimmed = this.trim(target);
+
+    if (trimmed) {
+      if (this.sessions.has(trimmed)) return { key: trimmed };
+      const matches = [...this.sessions.keys()].filter((k) => k.includes(trimmed));
+      if (matches.length === 1) return { key: matches[0] };
+      if (matches.length > 1) {
+        return { error: `ambiguous session "${trimmed}": ${matches.join(", ")}`, status: 409 };
+      }
+      return { error: `no such session: ${trimmed}. ${this.connectedHint()}`, status: 404 };
+    }
+
+    const connected = [...this.sessions.values()].filter((s) => this.isConnected(s));
+    if (connected.length === 0) return { error: "no app connected", status: 503 };
+    if (connected.length === 1) return { key: connected[0].key };
+    return {
+      error: `multiple apps connected: ${connected.map((s) => s.key).join(", ")} — pass -s <session>`,
+      status: 409,
+    };
+  }
+
+  private connectedHint(): string {
+    const live = [...this.sessions.values()].filter((s) => this.isConnected(s)).map((s) => s.key);
+    return live.length ? `connected: ${live.join(", ")}` : "no sessions connected";
+  }
+
   private deliver(key: string, request: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const state = this.getOrCreate(key, false);
+    const session = this.getOrCreate(key, false);
     return new Promise((resolve) => {
       const entry: PendingRequest = {
         _reqID: request._reqID as string,
@@ -101,39 +152,36 @@ export class RelayServer {
         resolve,
         delivered: false,
       };
-      state.queue.push(entry);
-      if (state.waiting) {
-        const deliver = state.waiting;
-        state.waiting = null;
+      session.queue.push(entry);
+      if (session.waiting) {
+        const deliver = session.waiting;
+        session.waiting = null;
         entry.delivered = true;
         deliver(request);
       }
     });
   }
 
-  private resolveTargetKey(device: string | null | undefined): string | null {
-    const trimmed = this.trim(device);
-    if (trimmed) return this.normalizeKey(trimmed);
-    for (const d of this.devices.values()) {
-      if (this.isConnected(d)) return d.key;
-    }
-    return null;
-  }
-
-  private getOrCreate(device: string | null | undefined, markSeen: boolean): DeviceState {
-    const key = this.normalizeKey(device);
-    let state = this.devices.get(key);
-    if (!state) {
-      state = { key, queue: [], waiting: null, lastSeenAt: markSeen ? Date.now() : null };
-      this.devices.set(key, state);
+  private getOrCreate(key: string | null | undefined, markSeen: boolean): Session {
+    const normalized = this.normalizeKey(key);
+    let session = this.sessions.get(normalized);
+    if (!session) {
+      session = {
+        key: normalized,
+        meta: {},
+        queue: [],
+        waiting: null,
+        lastSeenAt: markSeen ? Date.now() : null,
+      };
+      this.sessions.set(normalized, session);
     } else if (markSeen) {
-      state.lastSeenAt = Date.now();
+      session.lastSeenAt = Date.now();
     }
-    return state;
+    return session;
   }
 
-  private normalizeKey(device: string | null | undefined): string {
-    return this.trim(device) ?? DEFAULT_DEVICE_KEY;
+  private normalizeKey(key: string | null | undefined): string {
+    return this.trim(key) ?? "default";
   }
 
   private trim(value: string | null | undefined): string | null {
@@ -141,9 +189,9 @@ export class RelayServer {
     return trimmed ? trimmed : null;
   }
 
-  private isConnected(device: DeviceState): boolean {
-    if (device.waiting) return true;
-    if (device.lastSeenAt == null) return false;
-    return Date.now() - device.lastSeenAt < DEVICE_STALE_MS;
+  private isConnected(session: Session): boolean {
+    if (session.waiting) return true;
+    if (session.lastSeenAt == null) return false;
+    return Date.now() - session.lastSeenAt < SESSION_STALE_MS;
   }
 }

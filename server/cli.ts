@@ -1,27 +1,41 @@
 #!/usr/bin/env bun
 // rntap — CLI for react-native-tap.
 //
-//   rntap [--device <id>] server [--port 9876] [--debug]
-//   rntap [--device <id>] get <path>
-//   rntap [--device <id>] set <path> <value>
-//   rntap [--device <id>] call <method> [json-params]
-//   rntap [--device <id>] doc                 # shorthand for: get store.__DOC__
-//   rntap [--device <id>] health
+//   rntap server [--port 9876] [--debug]
+//   rntap list                              # connected sessions + metadata
+//   rntap [-s <session>] get <path>
+//   rntap [-s <session>] set <path> <value>
+//   rntap [-s <session>] call <method> [json-params]
+//   rntap [-s <session>] doc                # get store.__DOC__
+//   rntap health
 //
-// Env: RNTAP_URL (default http://localhost:9876), RNTAP_DEVICE
+// Target a session with -s/--session (exact or unique substring), or the `session`
+// field of RNTAP_CONFIG. With one app connected, -s is optional. With two+, an
+// unspecified command errors with the candidate list — run `rntap list` to see them.
+//
+// Env: RNTAP_CONFIG — JSON literal or a .json/.toml path, holding { relayURL, session }.
 
-import { TAP_DEVICE_HEADER } from "./RelayServer";
+import { TAP_SESSION_HEADER } from "./RelayServer";
+import { load } from "./config";
 
-const BASE_URL = (process.env.RNTAP_URL || "http://localhost:9876").replace(/\/$/, "");
+const config = load("RNTAP_CONFIG") as { relayURL?: string; session?: string };
+const BASE_URL = (config.relayURL || "http://localhost:9876").replace(/\/$/, "");
 
 const rawArgs = process.argv.slice(2);
-const device = readOption(rawArgs, "--device") ?? process.env.RNTAP_DEVICE?.trim() ?? undefined;
-const args = stripOption(rawArgs, "--device");
+const session =
+  readOption(rawArgs, "--session") ??
+  readOption(rawArgs, "-s") ??
+  config.session?.trim() ??
+  undefined;
+const args = stripOption(stripOption(rawArgs, "--session"), "-s");
 const [cmd, ...rest] = args;
 
 switch (cmd) {
   case "server":
     await runServer(rest);
+    break;
+  case "list":
+    await list();
     break;
   case "get":
     await get(rest[0] ?? ".");
@@ -51,9 +65,35 @@ async function runServer(serverArgs: string[]) {
   process.exit(await proc.exited);
 }
 
+async function list() {
+  const res = await fetch(`${BASE_URL}/sessions`).catch(() => null);
+  if (!res) fail(`relay not reachable at ${BASE_URL}`);
+  const sessions = (await res.json()) as Array<{
+    session: string;
+    meta: Record<string, unknown>;
+    connected: boolean;
+    pending: number;
+    lastSeenAt: number | null;
+  }>;
+  if (!sessions.length) {
+    console.log("(no sessions connected)");
+    return;
+  }
+  const now = Date.now();
+  const rows = sessions.map((s) => ({
+    session: s.session,
+    conn: s.connected ? "●" : "○",
+    pending: String(s.pending),
+    last: s.lastSeenAt ? `${Math.round((now - s.lastSeenAt) / 1000)}s` : "—",
+    meta: Object.entries(s.meta)
+      .map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`)
+      .join(" "),
+  }));
+  printTable(rows, ["session", "conn", "pending", "last", "meta"]);
+}
+
 async function get(path: string) {
-  const result = await request({ type: "get", path });
-  print(result);
+  print(await request({ type: "get", path }));
 }
 
 async function set(path: string | undefined, raw: string | undefined) {
@@ -66,8 +106,7 @@ async function set(path: string | undefined, raw: string | undefined) {
 async function call(method: string | undefined, json: string) {
   if (!method) fail("Usage: rntap call <method> [json-params]");
   const params = json.trim() ? parseJSON(json) : undefined;
-  const result = await request({ type: "call", method, params });
-  print(result);
+  print(await request({ type: "call", method, params }));
 }
 
 async function health() {
@@ -83,7 +122,7 @@ async function request(body: unknown): Promise<{ data?: unknown; error?: string 
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(device ? { [TAP_DEVICE_HEADER]: device } : {}),
+      ...(session ? { [TAP_SESSION_HEADER]: session } : {}),
     },
     body: JSON.stringify(body),
   }).catch((err) => {
@@ -95,6 +134,14 @@ async function request(body: unknown): Promise<{ data?: unknown; error?: string 
 function print(result: { data?: unknown; error?: string }) {
   if (result.error) fail(result.error);
   console.log(result.data === null ? "null" : JSON.stringify(result.data, null, 2));
+}
+
+function printTable(rows: Record<string, string>[], cols: string[]) {
+  const widths = cols.map((c) => Math.max(c.length, ...rows.map((r) => (r[c] ?? "").length)));
+  const line = (cells: string[]) =>
+    cells.map((cell, i) => cell.padEnd(widths[i])).join("  ").trimEnd();
+  console.log(line(cols.map((c) => c.toUpperCase())));
+  for (const row of rows) console.log(line(cols.map((c) => row[c] ?? "")));
 }
 
 function parseValue(raw: string): unknown {
@@ -142,22 +189,22 @@ function usage() {
   console.log(`rntap — CLI for react-native-tap
 
 Usage:
-  rntap [--device <id>] server [--port 9876] [--debug]
-  rntap [--device <id>] get <path>
-  rntap [--device <id>] set <path> <value>
-  rntap [--device <id>] call <method> [json-params]
-  rntap [--device <id>] doc          # get store.__DOC__
-  rntap [--device <id>] health
+  rntap server [--port 9876] [--debug]
+  rntap list                              # connected sessions + metadata
+  rntap [-s <session>] get  <path>
+  rntap [-s <session>] set  <path> <value>
+  rntap [-s <session>] call <method> [json-params]
+  rntap [-s <session>] doc                # get store.__DOC__
+  rntap health
 
 Examples:
-  rntap server --port 9876
-  rntap doc
-  rntap get store.user.name
+  rntap list
+  rntap -s projA-ios doc
+  rntap get store.user.name               # -s optional when one app is connected
   rntap set store.query alice
-  rntap call store.login '{"email":"a@b.com","password":"x"}'
+  rntap call store.login '{"name":"alice"}'
   rntap call counter.setCount 5
 
 Env:
-  RNTAP_URL     default http://localhost:9876
-  RNTAP_DEVICE  optional target device id`);
+  RNTAP_CONFIG   JSON literal or .json/.toml path → { relayURL, session }`);
 }
