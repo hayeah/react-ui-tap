@@ -1,24 +1,24 @@
 #!/usr/bin/env bun
-// rntap — CLI for react-native-tap.
+// react-ui-tap — CLI for react-ui-tap.
 //
-//   rntap server [--port 9876] [--debug]
-//   rntap list                              # connected sessions + metadata
-//   rntap [-s <session>] get <path>
-//   rntap [-s <session>] set <path> <value>
-//   rntap [-s <session>] call <method> [json-params]
-//   rntap [-s <session>] doc                # get store.__DOC__
-//   rntap health
+//   react-ui-tap server [--port 9876] [--debug]
+//   react-ui-tap list                              # connected sessions + metadata
+//   react-ui-tap [-s <session>] get <path>
+//   react-ui-tap [-s <session>] set <path> <value>
+//   react-ui-tap [-s <session>] call <method> [json-params]
+//   react-ui-tap [-s <session>] doc                # get store.__DOC__
+//   react-ui-tap health
 //
 // Target a session with -s/--session (exact or unique substring), or the `session`
-// field of RNTAP_CONFIG. With one app connected, -s is optional. With two+, an
-// unspecified command errors with the candidate list — run `rntap list` to see them.
+// field of REACT_UI_TAP_CONFIG. With one app connected, -s is optional. With two+, an
+// unspecified command errors with the candidate list — run `react-ui-tap list` to see them.
 //
-// Env: RNTAP_CONFIG — JSON literal or a .json/.toml path, holding { relayURL, session }.
+// Env: REACT_UI_TAP_CONFIG — JSON literal or a .json/.toml path, holding { relayURL, session }.
 
 import { TAP_SESSION_HEADER } from "./RelayServer";
 import { load } from "./config";
 
-const config = load("RNTAP_CONFIG") as { relayURL?: string; session?: string };
+const config = load("REACT_UI_TAP_CONFIG") as { relayURL?: string; session?: string };
 const BASE_URL = (config.relayURL || "http://localhost:9876").replace(/\/$/, "");
 
 const rawArgs = process.argv.slice(2);
@@ -97,14 +97,14 @@ async function get(path: string) {
 }
 
 async function set(path: string | undefined, raw: string | undefined) {
-  if (!path || raw === undefined) fail("Usage: rntap set <path> <value>");
+  if (!path || raw === undefined) fail("Usage: react-ui-tap set <path> <value>");
   const result = await request({ type: "set", path, value: parseValue(raw) });
   if (result.error) fail(result.error);
   console.log(`OK set ${path} = ${JSON.stringify(parseValue(raw))}`);
 }
 
 async function call(method: string | undefined, json: string) {
-  if (!method) fail("Usage: rntap call <method> [json-params]");
+  if (!method) fail("Usage: react-ui-tap call <method> [json-params]");
   const params = json.trim() ? parseJSON(json) : undefined;
   print(await request({ type: "call", method, params }));
 }
@@ -186,25 +186,25 @@ function fail(msg: string): never {
 }
 
 function usage() {
-  console.log(`rntap — CLI for react-native-tap
+  console.log(`react-ui-tap — CLI for react-ui-tap
 
 Usage:
-  rntap server [--port 9876] [--debug]
-  rntap list                              # connected sessions + metadata
-  rntap [-s <session>] get  <path>
-  rntap [-s <session>] set  <path> <value>
-  rntap [-s <session>] call <method> [json-params]
-  rntap [-s <session>] doc                # get store.__DOC__
-  rntap health
+  react-ui-tap server [--port 9876] [--debug]
+  react-ui-tap list                              # connected sessions + metadata
+  react-ui-tap [-s <session>] get  <path>
+  react-ui-tap [-s <session>] set  <path> <value>
+  react-ui-tap [-s <session>] call <method> [json-params]
+  react-ui-tap [-s <session>] doc                # get store.__DOC__
+  react-ui-tap health
 
 Examples:
-  rntap list
-  rntap -s projA-ios doc
-  rntap get store.user.name               # -s optional when one app is connected
-  rntap set store.query alice
-  rntap call store.login '{"name":"alice"}'
-  rntap call counter.setCount 5
+  react-ui-tap list
+  react-ui-tap -s projA-ios doc
+  react-ui-tap get store.user.name               # -s optional when one app is connected
+  react-ui-tap set store.query alice
+  react-ui-tap call store.login '{"name":"alice"}'
+  react-ui-tap call counter.setCount 5
 
 Env:
-  RNTAP_CONFIG   JSON literal or .json/.toml path → { relayURL, session }`);
+  REACT_UI_TAP_CONFIG   JSON literal or .json/.toml path → { relayURL, session }`);
 }

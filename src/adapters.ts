@@ -15,13 +15,13 @@ export interface ReduxLike {
  *
  *   tap.register({ redux: reduxAdapter(store) })
  *
- *   rntap get  redux.state.user.name
- *   rntap call redux.dispatch '{"type":"counter/increment"}'
+ *   react-ui-tap get  redux.state.user.name
+ *   react-ui-tap call redux.dispatch '{"type":"counter/increment"}'
  *
  * Pass `actions` to surface action creators as named methods:
  *
  *   reduxAdapter(store, { increment: () => ({ type: "counter/increment" }) })
- *   rntap call redux.increment
+ *   react-ui-tap call redux.increment
  */
 export function reduxAdapter(
   store: ReduxLike,
@@ -50,8 +50,8 @@ export interface ZustandLike {
  *
  *   tap.register({ store: zustandAdapter(useBearStore) })
  *
- *   rntap get  store.state.bears
- *   rntap call store.setState '{"bears":5}'
+ *   react-ui-tap get  store.state.bears
+ *   react-ui-tap call store.setState '{"bears":5}'
  */
 export function zustandAdapter(store: ZustandLike): Record<string, unknown> {
   return {

@@ -5,16 +5,16 @@ import { rootStore } from "./RootStore";
 // A trivial UI whose state is the MobX store the agent drives. Drive it from a
 // terminal and watch the Electron window update live:
 //
-//   rntap -s electron call store.increment
-//   rntap -s electron set  store.query hello
+//   react-ui-tap -s electron call store.increment
+//   react-ui-tap -s electron set  store.query hello
 
 export const App = observer(function App() {
   const s = rootStore;
   return (
     <main style={styles.main}>
-      <h1>react-native-tap — electron</h1>
+      <h1>react-ui-tap — electron</h1>
       <p style={styles.hint}>
-        Drive this window from a terminal with <code>rntap</code>. State lives in a MobX
+        Drive this window from a terminal with <code>react-ui-tap</code>. State lives in a MobX
         store registered as <code>store</code>.
       </p>
 
@@ -30,7 +30,7 @@ export const App = observer(function App() {
           <input
             value={s.query}
             onChange={(e) => runInAction(() => (s.query = e.target.value))}
-            placeholder="type or `rntap set store.query …`"
+            placeholder="type or `react-ui-tap set store.query …`"
           />
         </div>
 

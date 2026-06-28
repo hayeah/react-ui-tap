@@ -1,10 +1,10 @@
 {
-  "name": "@hayeah/rntap",
+  "name": "@hayeah/react-ui-tap",
   "version": "0.1.0",
-  "description": "Relay server + rntap CLI for react-native-tap",
+  "description": "Relay server + CLI (react-ui-tap) for react-ui-tap apps",
   "type": "module",
   "bin": {
-    "rntap": "./cli.ts"
+    "react-ui-tap": "./cli.ts"
   },
   "scripts": {
     "server": "bun run index.ts",

@@ -5,14 +5,14 @@
 //
 // `setup` folds configure + register + connect into one self-superseding call, so
 // it's safe across Fast Refresh and StrictMode double-mounts. `relayURL` + `session`
-// come from EXPO_PUBLIC_RNTAP_CONFIG — name the session at launch so the agent knows
+// come from EXPO_PUBLIC_REACT_UI_TAP_CONFIG — name the session at launch so the agent knows
 // which app it's driving:
 //
-//   export RNTAP_CONFIG='{"relayURL":"http://localhost:9876","session":"myapp-ios"}'
-//   EXPO_PUBLIC_RNTAP_CONFIG="$RNTAP_CONFIG" expo start --ios
+//   export REACT_UI_TAP_CONFIG='{"relayURL":"http://localhost:9876","session":"myapp-ios"}'
+//   EXPO_PUBLIC_REACT_UI_TAP_CONFIG="$REACT_UI_TAP_CONFIG" expo start --ios
 
 import { runInAction } from "mobx";
-import { tap } from "react-native-tap";
+import { tap } from "react-ui-tap";
 import { rootStore } from "./RootStore";
 import { navigationRef } from "./navigation";
 
@@ -25,7 +25,7 @@ if (__DEV__) {
       route: () => navigationRef.getCurrentRoute()?.name,
     },
     {
-      // relayURL + session inherited from EXPO_PUBLIC_RNTAP_CONFIG; override here if needed.
+      // relayURL + session inherited from EXPO_PUBLIC_REACT_UI_TAP_CONFIG; override here if needed.
       // Android emulator reaches the host relay at 10.0.2.2; iOS sim uses localhost.
       action: runInAction, // MobX strict-mode safe writes
       meta: { project: "example" },

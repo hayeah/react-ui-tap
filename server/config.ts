@@ -1,8 +1,8 @@
 // Single-env-var config for the CLI/agent side. Vendored from hayeah-ts/config.
 //
-// One env var per app (`<APP>_CONFIG`) — here `RNTAP_CONFIG`. The value is either a
+// One env var per app (`<APP>_CONFIG`) — here `REACT_UI_TAP_CONFIG`. The value is either a
 // file path (`.json` / `.toml`, detected by extension) or a JSON literal. Same JSON
-// shape the app reads from `EXPO_PUBLIC_RNTAP_CONFIG`.
+// shape the app reads from `EXPO_PUBLIC_REACT_UI_TAP_CONFIG`.
 
 import { readFileSync, existsSync } from "fs";
 

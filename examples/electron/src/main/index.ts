@@ -8,7 +8,7 @@ function createWindow(): void {
   const win = new BrowserWindow({
     width: 700,
     height: 560,
-    title: "react-native-tap — electron",
+    title: "react-ui-tap — electron",
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
       sandbox: false,

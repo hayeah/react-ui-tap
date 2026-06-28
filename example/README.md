@@ -11,13 +11,13 @@ Drive it from a terminal:
 
 ```bash
 # terminal 1 — relay
-bunx --bun @hayeah/rntap server --port 9876   # or: cd ../server && bun run index.ts
+bunx --bun @hayeah/react-ui-tap server --port 9876   # or: cd ../server && bun run index.ts
 
 # terminal 2 — agent
-rntap doc
-rntap get  store.count
-rntap call store.increment
-rntap set  store.query alice
-rntap call counter.setDraft hello
-rntap call counter.focus
+react-ui-tap doc
+react-ui-tap get  store.count
+react-ui-tap call store.increment
+react-ui-tap set  store.query alice
+react-ui-tap call counter.setDraft hello
+react-ui-tap call counter.focus
 ```

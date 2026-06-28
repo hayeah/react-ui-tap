@@ -12,8 +12,8 @@
 //     ...
 //   }
 //
-//   rntap get counter.count
-//   rntap call counter.setCount 5
+//   react-ui-tap get counter.count
+//   react-ui-tap call counter.setCount 5
 
 import { useEffect, useRef } from "react";
 import type { TapRegistry } from "./TapRegistry";

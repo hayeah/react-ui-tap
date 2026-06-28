@@ -1,10 +1,10 @@
-# react-native-tap — electron example
+# react-ui-tap — electron example
 
-The same `react-native-tap` runtime running inside an **Electron** app, scaffolded with
+The same `react-ui-tap` runtime running inside an **Electron** app, scaffolded with
 [electron-vite](https://github.com/alex8088/electron-vite). React and the tap runtime live
 entirely in the **renderer** (a Chromium + Vite context), so it behaves exactly like the
 browser example: it consumes the library from source via a Vite alias
-(`react-native-tap` → `../../src/index.ts`), reads config from `VITE_RNTAP_CONFIG`, and —
+(`react-ui-tap` → `../../src/index.ts`), reads config from `VITE_REACT_UI_TAP_CONFIG`, and —
 because the renderer is Chromium — relies on the relay's **CORS** headers.
 
 ## Run
@@ -22,15 +22,15 @@ bun run dev          # launches the desktop window
 ## Drive it
 
 ```bash
-# rntap from the repo (or `bun add -g @hayeah/rntap`)
-alias rntap="bun run $(git rev-parse --show-toplevel)/server/cli.ts"
+# react-ui-tap from the repo (or `bun add -g @hayeah/react-ui-tap`)
+alias react-ui-tap="bun run $(git rev-parse --show-toplevel)/server/cli.ts"
 
-rntap list                              # → session `electron` connected
-rntap -s electron doc                   # reads store.__DOC__
-rntap -s electron get  store.count
-rntap -s electron call store.increment  # watch the window increment
-rntap -s electron set  store.query alice
-rntap -s electron call store.login '{"name":"alice"}'
+react-ui-tap list                              # → session `electron` connected
+react-ui-tap -s electron doc                   # reads store.__DOC__
+react-ui-tap -s electron get  store.count
+react-ui-tap -s electron call store.increment  # watch the window increment
+react-ui-tap -s electron set  store.query alice
+react-ui-tap -s electron call store.login '{"name":"alice"}'
 ```
 
 `-s electron` is optional when this is the only app connected.

@@ -44,10 +44,10 @@ export class RootStore {
 
 ## examples
 
-    rntap -s web get  store.count
-    rntap -s web set  store.query alice
-    rntap -s web call store.login '{"name":"alice"}'
-    rntap -s web call store.increment
+    react-ui-tap -s web get  store.count
+    react-ui-tap -s web set  store.query alice
+    react-ui-tap -s web call store.login '{"name":"alice"}'
+    react-ui-tap -s web call store.increment
 `;
   }
 

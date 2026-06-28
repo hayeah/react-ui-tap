@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Button, Text, TextInput, View, type TextInput as RNTextInput } from "react-native";
 import { observer } from "mobx-react-lite";
-import { useTap } from "react-native-tap";
+import { useTap } from "react-ui-tap";
 import { rootStore } from "./RootStore";
 
 // Two things a screen exposes:
@@ -14,8 +14,8 @@ export const CounterScreen = observer(function CounterScreen() {
   const inputRef = useRef<RNTextInput>(null);
 
   useTap("counter", () => ({
-    draft, // read with: rntap get counter.draft
-    setDraft, // drive with: rntap call counter.setDraft hello
+    draft, // read with: react-ui-tap get counter.draft
+    setDraft, // drive with: react-ui-tap call counter.setDraft hello
     focus: () => inputRef.current?.focus(),
     submit: () => {
       rootStore.query = draft;

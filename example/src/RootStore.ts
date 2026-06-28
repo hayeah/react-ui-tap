@@ -46,10 +46,10 @@ export class RootStore {
 
 ## examples
 
-    rntap get  store.query
-    rntap set  store.query alice
-    rntap call store.login '{"name":"alice"}'
-    rntap call store.increment
+    react-ui-tap get  store.query
+    react-ui-tap set  store.query alice
+    react-ui-tap call store.login '{"name":"alice"}'
+    react-ui-tap call store.increment
 `;
   }
 

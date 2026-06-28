@@ -5,7 +5,7 @@
 //                     later bodies carry the previous response; returns the next request
 //   POST /request   — agent sends get/set/call; blocks until the app responds.
 //                     Loud on ambiguity: 503 none / 409 multiple / 404 no-such session
-//   GET  /sessions  — list connected sessions + metadata (rntap list)
+//   GET  /sessions  — list connected sessions + metadata (react-ui-tap list)
 //   GET  /health    — summary
 //
 //   bun run server/index.ts --port 9876 [--debug]

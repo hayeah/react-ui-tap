@@ -87,7 +87,7 @@ export class RelayServer {
     return { promise: this.deliver(resolved.key, request) };
   }
 
-  /** Listing for `rntap list` / `GET /sessions`. */
+  /** Listing for `react-ui-tap list` / `GET /sessions`. */
   list() {
     return [...this.sessions.values()].map((s) => ({
       session: s.key,

@@ -41,10 +41,10 @@ export class RootStore {
 
 ## examples
 
-    rntap -s electron get  store.count
-    rntap -s electron set  store.query alice
-    rntap -s electron call store.login '{"name":"alice"}'
-    rntap -s electron call store.increment
+    react-ui-tap -s electron get  store.count
+    react-ui-tap -s electron set  store.query alice
+    react-ui-tap -s electron call store.login '{"name":"alice"}'
+    react-ui-tap -s electron call store.increment
 `;
   }
 

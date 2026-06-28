@@ -1,12 +1,12 @@
-// react-native-tap — make a React Native app agent-drivable over a relay.
+// react-ui-tap — make a React Native app agent-drivable over a relay.
 //
 // Register your MobX stores (and any callbacks/refs) and start the long-poll loop
-// in one call, then an agent drives the app with get/set/call over `rntap`.
+// in one call, then an agent drives the app with get/set/call over `react-ui-tap`.
 //
 //   import { runInAction } from "mobx";
-//   import { tap } from "react-native-tap";
+//   import { tap } from "react-ui-tap";
 //
-//   // relayURL + session come from EXPO_PUBLIC_RNTAP_CONFIG; pass action in code.
+//   // relayURL + session come from EXPO_PUBLIC_REACT_UI_TAP_CONFIG; pass action in code.
 //   if (__DEV__) {
 //     tap.setup({ store: rootStore, navigate, route }, { action: runInAction });
 //   }

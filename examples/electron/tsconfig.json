@@ -12,7 +12,7 @@
     "noEmit": true,
     "types": ["node", "vite/client"],
     "paths": {
-      "react-native-tap": ["../../src/index.ts"]
+      "react-ui-tap": ["../../src/index.ts"]
     }
   },
   "include": ["src", "electron.vite.config.ts"]

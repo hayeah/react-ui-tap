@@ -3,19 +3,19 @@
 //
 // Sources, in order of precedence (first defined wins):
 //   - an explicit `raw` string passed to `tapConfig()`
-//   - `process.env.EXPO_PUBLIC_RNTAP_CONFIG` — Metro/Expo inlines this into the bundle
-//   - `process.env.RNTAP_CONFIG`             — Node / Electron-main / SSR
+//   - `process.env.EXPO_PUBLIC_REACT_UI_TAP_CONFIG` — Metro/Expo inlines this into the bundle
+//   - `process.env.REACT_UI_TAP_CONFIG`             — Node / Electron-main / SSR
 //
-// One exported value can drive both the app and the `rntap` CLI:
+// One exported value can drive both the app and the `react-ui-tap` CLI:
 //
-//   export RNTAP_CONFIG='{"relayURL":"http://localhost:9876","session":"myapp-ios"}'
-//   EXPO_PUBLIC_RNTAP_CONFIG="$RNTAP_CONFIG" expo start --ios
+//   export REACT_UI_TAP_CONFIG='{"relayURL":"http://localhost:9876","session":"myapp-ios"}'
+//   EXPO_PUBLIC_REACT_UI_TAP_CONFIG="$REACT_UI_TAP_CONFIG" expo start --ios
 //
 // Browser & Electron-renderer (Vite) have no `process` global, so env reads return
 // nothing there and never throw. Those apps either pass config explicitly to
 // `tap.setup()` or hand the parsed env in themselves, e.g.
 //
-//   tap.setup({ store }, { ...tapConfig(import.meta.env.VITE_RNTAP_CONFIG), action: runInAction })
+//   tap.setup({ store }, { ...tapConfig(import.meta.env.VITE_REACT_UI_TAP_CONFIG), action: runInAction })
 //
 // `import.meta` is intentionally NOT referenced here — keeping it out leaves this
 // module safe for Metro/Hermes, which don't universally support `import.meta`.
@@ -55,13 +55,13 @@ export function expandEnv(value: string): string {
 
 /**
  * Parse the app's tap config from a JSON literal. With no `raw`, reads
- * `EXPO_PUBLIC_RNTAP_CONFIG` (Metro/Expo) then `RNTAP_CONFIG` (Node/Electron-main).
+ * `EXPO_PUBLIC_REACT_UI_TAP_CONFIG` (Metro/Expo) then `REACT_UI_TAP_CONFIG` (Node/Electron-main).
  * Returns `{}` when nothing is set — including the browser, where `process` is absent.
  * `action` can't survive JSON, so it's never returned here — pass it in code.
  */
 export function tapConfig(raw?: string): Partial<TapSetupConfig> {
   // Direct member access (not just a default param) so Metro inlines it reliably.
-  const value = raw ?? env().EXPO_PUBLIC_RNTAP_CONFIG ?? env().RNTAP_CONFIG;
+  const value = raw ?? env().EXPO_PUBLIC_REACT_UI_TAP_CONFIG ?? env().REACT_UI_TAP_CONFIG;
   if (!value) return {};
   return JSON.parse(expandEnv(value)) as Partial<TapSetupConfig>;
 }

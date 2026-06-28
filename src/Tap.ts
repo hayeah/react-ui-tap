@@ -12,7 +12,7 @@ export interface TapSetupConfig {
   relayURL?: string;
   /** Stable session key. Stamp it at launch (e.g. from an env var) so the agent knows it. */
   session?: string;
-  /** Free-form metadata advertised to the relay for `rntap list`. */
+  /** Free-form metadata advertised to the relay for `react-ui-tap list`. */
   meta?: Record<string, unknown>;
   /** Wrap state writes — MobX strict mode: `{ action: runInAction }`. */
   action?: (fn: () => void) => void;
@@ -38,7 +38,7 @@ export class Tap extends TapRegistry {
   setup(entries: Record<string, unknown>, config: TapSetupConfig = {}): () => void {
     this.rootTeardown?.(); // supersede any prior setup
 
-    // Defaults come from EXPO_PUBLIC_RNTAP_CONFIG; explicit `config` wins.
+    // Defaults come from EXPO_PUBLIC_REACT_UI_TAP_CONFIG; explicit `config` wins.
     const env = tapConfig();
     const cfg: TapSetupConfig = {
       ...env,

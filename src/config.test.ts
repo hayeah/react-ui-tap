@@ -13,32 +13,32 @@ describe("tapConfig", () => {
     expect(tapConfig("")).toEqual({});
   });
 
-  test("falls back to RNTAP_CONFIG (Node / Electron-main)", () => {
-    process.env.RNTAP_CONFIG = '{"session":"from-node"}';
+  test("falls back to REACT_UI_TAP_CONFIG (Node / Electron-main)", () => {
+    process.env.REACT_UI_TAP_CONFIG = '{"session":"from-node"}';
     try {
       expect(tapConfig().session).toBe("from-node");
     } finally {
-      delete process.env.RNTAP_CONFIG;
+      delete process.env.REACT_UI_TAP_CONFIG;
     }
   });
 
-  test("EXPO_PUBLIC_RNTAP_CONFIG wins over RNTAP_CONFIG", () => {
-    process.env.EXPO_PUBLIC_RNTAP_CONFIG = '{"session":"expo"}';
-    process.env.RNTAP_CONFIG = '{"session":"node"}';
+  test("EXPO_PUBLIC_REACT_UI_TAP_CONFIG wins over REACT_UI_TAP_CONFIG", () => {
+    process.env.EXPO_PUBLIC_REACT_UI_TAP_CONFIG = '{"session":"expo"}';
+    process.env.REACT_UI_TAP_CONFIG = '{"session":"node"}';
     try {
       expect(tapConfig().session).toBe("expo");
     } finally {
-      delete process.env.EXPO_PUBLIC_RNTAP_CONFIG;
-      delete process.env.RNTAP_CONFIG;
+      delete process.env.EXPO_PUBLIC_REACT_UI_TAP_CONFIG;
+      delete process.env.REACT_UI_TAP_CONFIG;
     }
   });
 
-  test("reads EXPO_PUBLIC_RNTAP_CONFIG by default", () => {
-    process.env.EXPO_PUBLIC_RNTAP_CONFIG = '{"session":"from-env"}';
+  test("reads EXPO_PUBLIC_REACT_UI_TAP_CONFIG by default", () => {
+    process.env.EXPO_PUBLIC_REACT_UI_TAP_CONFIG = '{"session":"from-env"}';
     try {
       expect(tapConfig().session).toBe("from-env");
     } finally {
-      delete process.env.EXPO_PUBLIC_RNTAP_CONFIG;
+      delete process.env.EXPO_PUBLIC_REACT_UI_TAP_CONFIG;
     }
   });
 
