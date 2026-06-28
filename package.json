@@ -1,7 +1,7 @@
 {
   "name": "react-native-tap",
   "version": "0.1.0",
-  "description": "Make a React Native + MobX app agent-drivable: read state, set props, and call actions over an HTTP relay.",
+  "description": "Make a React app (React Native, Electron, or browser) + MobX agent-drivable: read state, set props, and call actions over an HTTP relay.",
   "license": "MIT",
   "author": "hayeah",
   "repository": {
@@ -9,7 +9,9 @@
     "url": "git+https://github.com/hayeah/react-native-tap.git"
   },
   "keywords": [
+    "react",
     "react-native",
+    "electron",
     "mobx",
     "agent",
     "automation",

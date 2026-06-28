@@ -14,6 +14,24 @@ import { RelayServer, TAP_SESSION_HEADER } from "./RelayServer";
 
 const POLL_TIMEOUT_MS = 25_000; // return an idle tick before proxies kill the socket
 
+// Browser & Electron-renderer apps (Chromium) enforce CORS, and the custom
+// `x-tap-session` header forces a preflight; RN's fetch ignores all of this. A
+// permissive policy is fine for a localhost-only dev tool — `*` also covers the
+// Electron production `file://` origin (sent as `Origin: null`).
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": `Content-Type, ${TAP_SESSION_HEADER}`,
+  "Access-Control-Max-Age": "86400",
+};
+
+/** `Response.json` with CORS headers attached. */
+function json(body: unknown, init?: ResponseInit): Response {
+  const res = Response.json(body, init);
+  for (const [k, v] of Object.entries(CORS_HEADERS)) res.headers.set(k, v);
+  return res;
+}
+
 const argv = Bun.argv;
 const portIdx = argv.indexOf("--port");
 const port = portIdx >= 0 ? Number(argv[portIdx + 1]) : 9876;
@@ -30,6 +48,10 @@ Bun.serve({
   async fetch(req) {
     const url = new URL(req.url);
     const session = req.headers.get(TAP_SESSION_HEADER) ?? url.searchParams.get("session");
+
+    if (req.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS_HEADERS }); // CORS preflight
+    }
 
     if (url.pathname === "/poll" && req.method === "POST") {
       const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
@@ -48,9 +70,9 @@ Bun.serve({
         relay.waitForNextRequest(session),
         sleep(POLL_TIMEOUT_MS).then(() => null),
       ]);
-      if (!next) return Response.json({}); // idle tick — app just re-polls
+      if (!next) return json({}); // idle tick — app just re-polls
       log("→ deliver to app", next._reqID, "session=", session ?? "(default)");
-      return Response.json(next);
+      return json(next);
     }
 
     if (url.pathname === "/request" && req.method === "POST") {
@@ -58,24 +80,24 @@ Bun.serve({
       const dispatched = relay.dispatchRequest(request, session);
       if ("error" in dispatched) {
         log("✗ route error", dispatched.status, dispatched.error);
-        return Response.json({ error: dispatched.error }, { status: dispatched.status });
+        return json({ error: dispatched.error }, { status: dispatched.status });
       }
       log("← agent request", request._reqID, JSON.stringify(request));
       const result = await dispatched.promise;
       const { _reqID, ...clean } = result; // strip internal id
       log("→ agent response", _reqID, JSON.stringify(clean));
-      return Response.json(clean);
+      return json(clean);
     }
 
     if (url.pathname === "/sessions") {
-      return Response.json(relay.list());
+      return json(relay.list());
     }
 
     if (url.pathname === "/health") {
-      return Response.json(relay.health());
+      return json(relay.health());
     }
 
-    return new Response("not found", { status: 404 });
+    return new Response("not found", { status: 404, headers: CORS_HEADERS });
   },
 });
 

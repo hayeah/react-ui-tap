@@ -8,9 +8,29 @@ describe("tapConfig", () => {
     expect(cfg.session).toBe("app-ios");
   });
 
-  test("empty / missing → {}", () => {
+  test("empty / missing → {} (no throw without env)", () => {
     expect(tapConfig(undefined)).toEqual({});
     expect(tapConfig("")).toEqual({});
+  });
+
+  test("falls back to RNTAP_CONFIG (Node / Electron-main)", () => {
+    process.env.RNTAP_CONFIG = '{"session":"from-node"}';
+    try {
+      expect(tapConfig().session).toBe("from-node");
+    } finally {
+      delete process.env.RNTAP_CONFIG;
+    }
+  });
+
+  test("EXPO_PUBLIC_RNTAP_CONFIG wins over RNTAP_CONFIG", () => {
+    process.env.EXPO_PUBLIC_RNTAP_CONFIG = '{"session":"expo"}';
+    process.env.RNTAP_CONFIG = '{"session":"node"}';
+    try {
+      expect(tapConfig().session).toBe("expo");
+    } finally {
+      delete process.env.EXPO_PUBLIC_RNTAP_CONFIG;
+      delete process.env.RNTAP_CONFIG;
+    }
   });
 
   test("reads EXPO_PUBLIC_RNTAP_CONFIG by default", () => {

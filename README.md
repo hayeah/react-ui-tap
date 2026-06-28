@@ -1,13 +1,15 @@
 ---
 name: react-native-tap
-description: Make a React Native + MobX app agent-drivable — read state, set props, and call actions over an HTTP relay. Use when building RN apps an AI agent should inspect and control programmatically.
+description: Make a React app (React Native, Electron, or browser) + MobX agent-drivable — read state, set props, and call actions over an HTTP relay. Use when building apps an AI agent should inspect and control programmatically.
 ---
 
 # react-native-tap
 
-Make any React Native app agent-drivable. An AI agent reads state, sets properties, and calls actions — all over HTTP with `curl` or the `rntap` CLI.
+Make any React app agent-drivable — **React Native, Electron, or the browser**. An AI agent reads state, sets properties, and calls actions — all over HTTP with `curl` or the `rntap` CLI.
 
-Register your MobX stores with one `tap.setup()` call. There's no server inside the app: it makes outbound fetches to a relay on your dev machine, which sidesteps device sandboxing and works on simulators, emulators, and physical devices.
+Register your MobX stores with one `tap.setup()` call. There's no server inside the app: it makes outbound fetches to a relay on your dev machine, which sidesteps device sandboxing and works on simulators, emulators, physical devices, Electron windows, and browser tabs.
+
+The runtime is platform-agnostic — its only hard dependency is `react` (for `useTap`); everything else is `fetch`. React Native is the headline target, but the same library embeds in an [electron-vite](https://github.com/alex8088/electron-vite) renderer or a plain Vite browser app (see [Embedding in Electron / Browser](#embedding-in-electron--browser) and the runnable [`examples/`](examples)).
 
 This is the React Native sibling of [SwiftUITap](https://github.com/hayeah/SwiftUITap) — same relay design, same `get` / `set` / `call` protocol. JavaScript is dynamic, so no macro or codegen is needed: paths resolve against your stores by reflection.
 
@@ -254,6 +256,40 @@ EXPO_PUBLIC_RNTAP_CONFIG="$RNTAP_CONFIG" expo start --ios
 
 String values interpolate `${VAR}` / `${VAR:-default}` (`$$` → literal `$`), so `{"relayURL":"http://${TAP_HOST:-localhost}:9876"}` resolves at load. `tap.setup`'s `cfg` overrides any config field; `action` is passed in code. This follows the [hayeah-ts/config](https://github.com/hayeah/dotfiles/tree/master/libs) single-env-var convention.
 
+## Embedding in Electron / Browser
+
+The same runtime drives an Electron renderer or a plain browser React app. In Electron, React runs in the **renderer** (a Chromium + Vite context), so Electron and the browser are the same case. Two things differ from React Native:
+
+- **Dev guard.** There's no Metro `__DEV__` global. Use Vite's `import.meta.env.DEV`:
+
+  ```ts
+  import { tap, tapConfig } from "react-native-tap";
+  import { runInAction } from "mobx";
+
+  if (import.meta.env.DEV) {
+    tap.setup(
+      { store },
+      {
+        relayURL: "http://localhost:9876",
+        session: "web",                              // or "electron"
+        ...tapConfig(import.meta.env.VITE_RNTAP_CONFIG), // single-env-var, browser side
+        action: runInAction,
+      },
+    );
+  }
+  ```
+
+  Config comes from `VITE_RNTAP_CONFIG` — the browser analog of `EXPO_PUBLIC_RNTAP_CONFIG` (Vite inlines `VITE_*`). `tapConfig()` is browser-safe: with no `process` global it returns `{}` instead of throwing, so passing the value in explicitly (as above) is the reliable path. You can also skip the env var entirely and hand `relayURL`/`session` straight to `tap.setup`.
+
+- **CORS.** Chromium enforces CORS and the custom `x-tap-session` header triggers a preflight (React Native's `fetch` ignores both). The bundled relay sends permissive CORS headers and answers `OPTIONS`, so this works out of the box — no flags, no `webSecurity: false`.
+
+Consume the library however your bundler prefers — Vite/esbuild transpile the shipped TS source directly. The two runnable examples alias `react-native-tap` to `../../src/index.ts` to prove this end to end:
+
+- [`examples/web`](examples/web) — Vite + React + MobX in the browser
+- [`examples/electron`](examples/electron) — [electron-vite](https://github.com/alex8088/electron-vite) + React + MobX
+
+Each README shows how to start the relay, boot the app, and drive it with `rntap`.
+
 ## Multiple apps / sessions
 
 Each `tap.setup()` registers a named **session**, so one relay hosts several apps/devices (an iOS sim *and* an Android emulator, or two projects) without cross-talk. `rntap list` is the source of truth:
@@ -279,22 +315,24 @@ Name the session at launch (via `RNTAP_CONFIG`'s `session`) so the agent already
 - **Android emulator** — reach the host at `http://10.0.2.2:9876`.
 - **Physical device** — point at your machine's LAN IP: `http://192.168.x.y:9876` (same Wi-Fi).
 - **Cleartext HTTP** — debug builds allow localhost by default; for a LAN IP on Android you may need `usesCleartextTraffic` / a network-security config in the debug manifest, and iOS an ATS exception. Keep all of this behind `__DEV__`.
+- **Electron / browser** — `http://localhost:9876` over CORS; the relay handles it (see [Embedding in Electron / Browser](#embedding-in-electron--browser)).
 
 ## Production
 
-Guard `setup` with `__DEV__` so release builds carry no agent surface:
+Guard `setup` so release builds carry no agent surface — `__DEV__` on React Native, `import.meta.env.DEV` on Vite (Electron/browser):
 
 ```ts
-if (__DEV__) tap.setup({ store }, { action: runInAction });
+if (__DEV__) tap.setup({ store }, { action: runInAction });               // React Native
+if (import.meta.env.DEV) tap.setup({ store }, { action: runInAction });   // Electron / browser
 ```
 
-The `tap` import itself is inert until you call `setup`. Metro dead-strips the `if (__DEV__)` block from release bundles.
+The `tap` import itself is inert until you call `setup`. Metro dead-strips the `if (__DEV__)` block from release bundles; Vite/Rollup drops the `import.meta.env.DEV` branch in production builds.
 
 ## Complementary Tools
 
 The tap channel drives state, not pixels. For the visual layer, pair it with the platform tools the agent already has:
 
-- **Screenshots** — `xcrun simctl io booted screenshot out.png` (iOS sim), `adb exec-out screencap -p > out.png` (Android).
+- **Screenshots** — `xcrun simctl io booted screenshot out.png` (iOS sim), `adb exec-out screencap -p > out.png` (Android), `screencapture` / CDP for an Electron window or browser tab.
 - **Coordinate taps** — expose a ref and read its frame via `call $input.measureInWindow`-style handles, then `adb shell input tap x y` / a simulator tap. Prefer `call`ing an action over synthesizing a touch when you can.
 
 ## Relay Server
@@ -306,25 +344,28 @@ curl localhost:9876/health
 curl localhost:9876/sessions   # what rntap list renders
 ```
 
-The relay is transport-agnostic and session-routed (`x-tap-session` header). One relay can serve an iOS sim and an Android emulator at once; it refuses ambiguous targeting rather than guessing (see [Multiple apps](#multiple-apps--sessions)). `RelayServer.ts` is pure and unit-tested (`bun test`).
+The relay is transport-agnostic and session-routed (`x-tap-session` header). One relay can serve an iOS sim, an Android emulator, an Electron window, and a browser tab at once; it refuses ambiguous targeting rather than guessing (see [Multiple apps](#multiple-apps--sessions)). It sends permissive CORS headers (`*`) and answers `OPTIONS` preflights so Chromium-based clients (browser, Electron renderer) can reach it. `RelayServer.ts` is pure and unit-tested (`bun test`).
 
 ## Repo Layout
 
 ```
 react-native-tap/
-├── src/                     # the RN library (Metro consumes TS source)
+├── src/                     # the library (bundlers consume TS source directly)
 │   ├── index.ts             #   tap singleton, useTap, tapConfig, adapters
 │   ├── Tap.ts               #   tap.setup(entries, cfg) → teardown (self-superseding)
 │   ├── TapRegistry.ts       #   get/set/call dispatch over a dot-path
 │   ├── Poller.ts            #   long-poll loop (session/meta, abortable)
 │   ├── useTap.ts            #   screen-local handle hook
-│   ├── config.ts            #   EXPO_PUBLIC_RNTAP_CONFIG (RN-safe, JSON literal)
+│   ├── config.ts            #   EXPO_PUBLIC_/VITE_/RNTAP_CONFIG (browser-safe, JSON literal)
 │   └── adapters.ts          #   redux / zustand shims
-├── server/                  # relay + rntap CLI (Bun)
+├── server/                  # relay + rntap CLI (Bun) — CORS-enabled for browser/Electron
 │   ├── RelayServer.ts       #   request/poll pairing, session routing (pure)
 │   ├── index.ts             #   Bun HTTP entry (/poll, /request, /sessions, /health)
 │   ├── cli.ts               #   rntap
 │   ├── config.ts            #   RNTAP_CONFIG (file path or JSON literal)
 │   └── RelayServer.test.ts
-└── example/                 # illustrative store + screen + setup
+├── example/                 # React Native: illustrative store + screen + setup
+└── examples/
+    ├── web/                 # browser: Vite + React + MobX
+    └── electron/            # desktop: electron-vite + React + MobX
 ```
