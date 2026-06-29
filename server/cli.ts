@@ -105,7 +105,9 @@ async function set(path: string | undefined, raw: string | undefined) {
 
 async function call(method: string | undefined, json: string) {
   if (!method) fail("Usage: react-ui-tap call <method> [json-params]");
-  const params = json.trim() ? parseJSON(json) : undefined;
+  // Bare word → string (like `set`), so `call agent.navigate Settings` works; valid
+  // JSON is parsed (object → fn(params), array → fn(...params), scalar → fn(params)).
+  const params = json.trim() ? parseValue(json) : undefined;
   print(await request({ type: "call", method, params }));
 }
 
@@ -149,14 +151,6 @@ function parseValue(raw: string): unknown {
     return JSON.parse(raw);
   } catch {
     return raw; // bare word → string
-  }
-}
-
-function parseJSON(raw: string): unknown {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    fail(`invalid JSON: ${raw}`);
   }
 }
 
